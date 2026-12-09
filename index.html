@@ -713,6 +713,37 @@
       background: #e2e8f0;
       display: flex;
       flex-direction: column;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .exam-runner-wrapper:fullscreen,
+    .exam-runner-wrapper:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      overflow-y: auto;
+      background: #e2e8f0;
+    }
+    .exam-blocked-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 99990;
+      background: linear-gradient(135deg, #450a0a 0%, #7f1d1d 55%, #991b1b 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .exam-blocked-card {
+      background: #ffffff;
+      color: var(--text-main);
+      max-width: 520px;
+      width: 100%;
+      border-radius: 18px;
+      padding: 34px 28px;
+      text-align: center;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      border-top: 8px solid #dc2626;
     }
     .exam-header {
       background: var(--primary-dark);
@@ -1281,9 +1312,14 @@
               <h1>Manajemen Bank Soal</h1>
               <p>Kelompokkan soal berdasarkan mata pelajaran, tingkat kelas, topik materi, dan tujuan pembelajaran.</p>
             </div>
-            <button class="btn btn-primary" onclick="openBankModal()">
-              <i class="fa-solid fa-folder-plus"></i> Buat Bank Soal Baru
-            </button>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <button class="btn btn-success" onclick="openExportBankModal()">
+                <i class="fa-solid fa-file-export"></i> Eksport Soal
+              </button>
+              <button class="btn btn-primary" onclick="openBankModal()">
+                <i class="fa-solid fa-folder-plus"></i> Buat Bank Soal Baru
+              </button>
+            </div>
           </div>
 
           <div class="card">
@@ -1877,6 +1913,9 @@
         <div id="runnerStudentIdentity" style="font-size:12px; color:#bfdbfe;">Peserta: -</div>
       </div>
       <div style="display:flex; align-items:center; gap:14px;">
+        <button type="button" id="btnEnterExamFullscreen" class="btn btn-sm" style="background:rgba(255,255,255,0.18); color:#fff; border:1px solid rgba(255,255,255,0.35);" onclick="requestExamFullscreen()" title="Aktifkan Layar Penuh">
+          <i class="fa-solid fa-expand"></i> Layar Penuh
+        </button>
         <div id="cheatWarningBadge" class="hidden" style="font-size:12px; background:#fef3c7; color:#92400e; font-weight:700; padding:6px 12px; border-radius:8px;">
           <i class="fa-solid fa-triangle-exclamation"></i> Peringatan Pindah Tab: <span id="cheatBadgeCount">0</span>x
         </div>
@@ -1940,6 +1979,37 @@
           <i class="fa-solid fa-paper-plane"></i> Selesai & Kumpulkan Ujian
         </button>
       </aside>
+    </div>
+  </div>
+
+  <!-- OVERLAY LAYAR TERBLOKIR PELANGGARAN UJIAN (WAJIB RESET PROKTOR) -->
+  <div id="examBlockedOverlay" class="exam-blocked-overlay hidden">
+    <div class="exam-blocked-card">
+      <div style="width:78px; height:78px; border-radius:50%; background:#fee2e2; color:#dc2626; display:flex; align-items:center; justify-content:center; font-size:38px; margin:0 auto 16px;">
+        <i class="fa-solid fa-ban"></i>
+      </div>
+      <span class="badge badge-red" style="font-size:12px; padding:5px 14px; margin-bottom:10px;">AKSES UJIAN DIKUNCI SISTEM</span>
+      <h2 style="font-size:22px; font-weight:800; color:#991b1b; margin-bottom:8px;">UJIAN ANDA TERBLOKIR!</h2>
+      <p style="font-size:13.5px; color:#334155; line-height:1.6; margin-bottom:14px;">
+        Sistem mendeteksi aktivitas pelanggaran selama ujian berlangsung (menambah/berpindah tab, keluar dari jendela ujian, atau keluar dari mode layar penuh).
+      </p>
+      <div id="examBlockedDetailBox" style="background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:12px; font-size:12.5px; color:#7f1d1d; text-align:left; margin-bottom:18px;">
+        <div><strong>Peserta:</strong> <span id="blockedStudentInfo">-</span></div>
+        <div><strong>Keterangan Pelanggaran:</strong> <span id="blockedReasonInfo">-</span></div>
+        <div><strong>Total Pelanggaran Tercatat:</strong> <span id="blockedViolationCount">1</span>x</div>
+      </div>
+      <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:12px; font-size:12.5px; color:#92400e; margin-bottom:20px;">
+        <i class="fa-solid fa-user-shield"></i> <strong>Tindakan Diperlukan:</strong><br>
+        Silakan lapor kepada <strong>Proktor / Pengawas Ruang</strong> untuk melakukan <strong>Reset Blokir / Reset Login</strong> pada perangkat Anda, kemudian klik tombol di bawah ini.
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button type="button" class="btn btn-primary btn-block" style="padding:12px; font-size:14px;" onclick="retryResumeAfterProctorReset()">
+          <i class="fa-solid fa-rotate"></i> Cek Status Reset Proktor &amp; Lanjutkan Ujian
+        </button>
+        <button type="button" class="btn btn-outline btn-block" onclick="handleLogout()">
+          <i class="fa-solid fa-power-off"></i> Keluar Sesi Akun
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2049,7 +2119,7 @@
 
     /* ================= KONFIGURASI SUPABASE (WAJIB DIISI) ================= */
     const SUPABASE_CONFIG = {
-      URL: 'https://fdfvepvxauzuorcyxhtc.supabase.co/',
+      URL: 'https://fdfvepvxauzuorcyxhtc.supabase.co',
       ANON_KEY: 'sb_publishable_IZBRCd__nrMWDfYjSEEJtA_ZANjmaYD',
       BUCKET: 'cbt-assets'
     };
@@ -3031,6 +3101,7 @@
           <td><span class="badge badge-green">${b.QuestionCount || 0} Soal</span></td>
           <td>
             <button class="btn btn-primary btn-sm" onclick="openQuestionsOfBank('${b.BankID}')" title="Kelola Soal"><i class="fa-solid fa-list-check"></i> Soal</button>
+            <button class="btn btn-success btn-sm" onclick="openExportBankModal('${b.BankID}')" title="Eksport Soal Bank Ini"><i class="fa-solid fa-file-export"></i> Eksport</button>
             <button class="btn btn-outline btn-sm" onclick="openBankModal('${b.BankID}')"><i class="fa-solid fa-pen"></i></button>
             <button class="btn btn-danger btn-sm" onclick="confirmDeleteBank('${b.BankID}', '${escapeHtml(b.BankTitle)}')"><i class="fa-solid fa-trash"></i></button>
           </td>
@@ -4535,12 +4606,23 @@
         }
       }
       closeUniversalModal();
+      requestExamFullscreen();
       launchExamSession(examId, tokenVal);
     }
 
     async function launchExamSession(examId, examToken) {
+      window._lastAttemptedExamId = examId;
+      window._lastAttemptedExamToken = examToken || '';
       const res = await callBackend('startOrResumeExam', [STATE.token, examId, examToken], 'Menyiapkan lembar soal ujian terenkripsi...');
       if (!res.success) {
+        if (res.blocked) {
+          showExamBlockedScreen(
+            res.blockReason || 'Terdeteksi melakukan pelanggaran saat ujian.',
+            `${STATE.session.FullName} (${STATE.session.NIS} - ${STATE.session.ClassName})`,
+            _cheatCount || 1
+          );
+          return;
+        }
         if (res.autoSubmitted) {
           showToast(res.message, 'warning');
           loadStudentDashboard();
@@ -4557,6 +4639,7 @@
       STATE.examRunner.currentIndex = 0;
       STATE.examRunner.remainingSeconds = res.remainingSeconds;
 
+      document.getElementById('examBlockedOverlay').classList.add('hidden');
       document.getElementById('studentDashboardView').classList.add('hidden');
       document.getElementById('examRunnerView').classList.remove('hidden');
 
@@ -4564,10 +4647,12 @@
       document.getElementById('runnerStudentIdentity').textContent = `Peserta: ${res.student.FullName} (${res.student.NIS} - ${res.student.ClassName})`;
 
       _cheatCount = 0;
+      _isExamBlocked = false;
       _cheatListenerActive = true;
       const cheatBadge = document.getElementById('cheatWarningBadge');
       if (cheatBadge) cheatBadge.classList.add('hidden');
 
+      requestExamFullscreen();
       startExamCountdownTimer();
       renderCurrentExamQuestion();
       renderExamNavGrid();
@@ -4912,9 +4997,12 @@
 
         if (res && res.success) {
           _cheatListenerActive = false;
+          _isExamBlocked = false;
+          exitExamFullscreen();
           if (STATE.examRunner.timerInterval) {
             clearInterval(STATE.examRunner.timerInterval);
           }
+          document.getElementById('examBlockedOverlay').classList.add('hidden');
           document.getElementById('examRunnerView').classList.add('hidden');
           document.getElementById('studentDashboardView').classList.remove('hidden');
 
@@ -4941,16 +5029,65 @@
       }
     }
 
-    /* --- DETEKSI KECURANGAN PINDAH TAB (SISWA) --- */
+    /* --- MODE LAYAR PENUH (FULLSCREEN) & DETEKSI KECURANGAN + BLOKIR OTOMATIS --- */
     let _cheatCount = 0;
     let _cheatListenerActive = false;
+    let _isExamBlocked = false;
     let _lastCheatTimestamp = 0;
+    let _fullscreenEnteredOnce = false;
+
+    function requestExamFullscreen() {
+      const el = document.documentElement;
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (el.requestFullscreen) {
+            el.requestFullscreen().then(() => { _fullscreenEnteredOnce = true; }).catch(() => {});
+          } else if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+            _fullscreenEnteredOnce = true;
+          }
+        } else {
+          _fullscreenEnteredOnce = true;
+        }
+      } catch (e) {}
+    }
+
+    function exitExamFullscreen() {
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (e) {}
+    }
+
+    function showExamBlockedScreen(reasonText, studentInfoText, violationCount) {
+      _isExamBlocked = true;
+      _cheatListenerActive = false;
+      if (STATE.examRunner.timerInterval) {
+        clearInterval(STATE.examRunner.timerInterval);
+      }
+      document.getElementById('blockedStudentInfo').textContent = studentInfoText || (STATE.session ? `${STATE.session.FullName} (${STATE.session.NIS})` : '-');
+      document.getElementById('blockedReasonInfo').textContent = reasonText || 'Keluar dari layar ujian / menambah tab baru';
+      document.getElementById('blockedViolationCount').textContent = violationCount || 1;
+      document.getElementById('examBlockedOverlay').classList.remove('hidden');
+    }
+
+    async function retryResumeAfterProctorReset() {
+      const examId = (STATE.examRunner.exam && STATE.examRunner.exam.ExamID) || window._lastAttemptedExamId;
+      if (!examId) {
+        loadStudentDashboard();
+        document.getElementById('examBlockedOverlay').classList.add('hidden');
+        return;
+      }
+      requestExamFullscreen();
+      await launchExamSession(examId, window._lastAttemptedExamToken || '');
+    }
 
     function handleExamCheatEvent(reason) {
-      if (!_cheatListenerActive || !STATE.examRunner.participantId) return;
+      if (!_cheatListenerActive || _isExamBlocked || !STATE.examRunner.participantId) return;
       const now = Date.now();
-      // Debounce 1.5 detik agar blur + visibilitychange tidak dihitung 2x untuk 1 aksi
-      if (now - _lastCheatTimestamp < 1500) return;
+      if (now - _lastCheatTimestamp < 1200) return;
       _lastCheatTimestamp = now;
 
       _cheatCount++;
@@ -4960,8 +5097,14 @@
         countEl.textContent = _cheatCount;
         badge.classList.remove('hidden');
       }
-      showToast(`PERINGATAN KECURANGAN (#${_cheatCount}): Anda terdeteksi ${reason.replace(/_/g, ' ')}! Aktivitas ini dicatat ke Admin.`, 'error');
 
+      const readableReason = reason.replace(/_/g, ' ');
+      const studentIdentity = STATE.session ? `${STATE.session.FullName} (${STATE.session.NIS} - ${STATE.session.ClassName})` : '-';
+
+      // Segera tampilkan layar terblokir pada siswa
+      showExamBlockedScreen(readableReason, studentIdentity, _cheatCount);
+
+      // Simpan pelanggaran & status terblokir ke database Supabase
       callBackend('recordCheatViolation', [STATE.token, {
         examId: STATE.examRunner.exam.ExamID,
         participantId: STATE.examRunner.participantId,
@@ -4971,14 +5114,35 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && _cheatListenerActive) {
+      if (document.hidden && _cheatListenerActive && !_isExamBlocked) {
         handleExamCheatEvent('PINDAH_TAB_ATAU_MINIMIZE');
       }
     });
 
     window.addEventListener('blur', () => {
-      if (_cheatListenerActive) {
-        handleExamCheatEvent('KELUAR_JENDELA_UJIAN');
+      if (_cheatListenerActive && !_isExamBlocked) {
+        handleExamCheatEvent('KELUAR_JENDELA_UJIAN_ATAU_TAMBAH_TAB');
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isFull) {
+        _fullscreenEnteredOnce = true;
+      } else if (_fullscreenEnteredOnce && _cheatListenerActive && !_isExamBlocked) {
+        handleExamCheatEvent('KELUAR_MODE_LAYAR_PENUH');
+      }
+    });
+
+    // Blokir pintasan keyboard membuka tab baru / dev tools saat ujian berlangsung
+    document.addEventListener('keydown', (e) => {
+      if (!_cheatListenerActive || _isExamBlocked) return;
+      if ((e.ctrlKey || e.metaKey) && ['t', 'n', 'w', 'Tab'].includes(e.key)) {
+        e.preventDefault();
+        handleExamCheatEvent('PERCOBAAN_TAMBAH_ATAU_TUTUP_TAB');
+      }
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase()))) {
+        e.preventDefault();
       }
     });
 
@@ -5003,7 +5167,10 @@
           </td>
           <td><span class="badge badge-blue">${escapeHtml(m.ClassName)}</span></td>
           <td style="font-size:12.5px;">${escapeHtml(m.ExamTitle)}</td>
-          <td><span class="badge ${m.Status === 'SUBMITTED' ? 'badge-green' : 'badge-yellow'}">${escapeHtml(m.Status)}</span></td>
+          <td>
+            <span class="badge ${m.Status === 'SUBMITTED' ? 'badge-green' : 'badge-yellow'}">${escapeHtml(m.Status)}</span>
+            ${String(m.IsBlocked).toUpperCase() === 'TRUE' ? '<div style="margin-top:4px;"><span class="badge badge-red"><i class="fa-solid fa-ban"></i> TERBLOKIR</span></div>' : ''}
+          </td>
           <td>${m.IsLoggedIn ? '<span class="badge badge-green">Aktif / Terkunci</span>' : '<span class="badge badge-gray">Offline</span>'}</td>
           <td>
             ${m.CheatCount > 0
@@ -5014,9 +5181,16 @@
               : '<span class="badge badge-green">Aman (0)</span>'}
           </td>
           <td>
-            <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${m.StudentID}', '${escapeHtml(m.StudentName)}')">
-              <i class="fa-solid fa-unlock-keyhole"></i> Reset Login
-            </button>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              ${String(m.IsBlocked).toUpperCase() === 'TRUE'
+                ? `<button class="btn btn-danger btn-sm" onclick="handleUnblockParticipant('${m.ParticipantID}', '${escapeHtml(m.StudentName)}')">
+                     <i class="fa-solid fa-lock-open"></i> Buka Blokir
+                   </button>`
+                : ''}
+              <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${m.StudentID}', '${escapeHtml(m.StudentName)}')">
+                <i class="fa-solid fa-unlock-keyhole"></i> Reset Login
+              </button>
+            </div>
           </td>
         </tr>
       `).join('');
@@ -5303,6 +5477,162 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Jawaban_Essay');
       XLSX.writeFile(wb, 'Jawaban_Essay_' + data.exam.ExamTitle.replace(/\s+/g, '_') + '.xlsx');
+    }
+
+    /* --- BUKA BLOKIR PESERTA UJIAN (PROKTOR) --- */
+    async function handleUnblockParticipant(participantId, studentName) {
+      if (!confirm(`Buka blokir ujian untuk siswa "${studentName}" agar dapat melanjutkan mengerjakan soal?`)) return;
+      const res = await callBackend('unblockExamParticipant', [STATE.token, participantId], 'Membuka blokir ujian siswa...');
+      if (res && res.success) {
+        showToast(res.message, 'success');
+        loadMonitoringData();
+      } else {
+        showToast((res && res.message) ? res.message : 'Gagal membuka blokir.', 'error');
+      }
+    }
+
+    /* --- EKSPORT SOAL DARI MENU BANK SOAL (EXCEL .XLSX & WORD TEMPLATE .DOCX) --- */
+    function openExportBankModal(preselectedBankId = '') {
+      if (STATE.master.banks.length === 0) {
+        showToast('Belum ada Bank Soal untuk dieksport.', 'warning');
+        return;
+      }
+      const bankOpts = STATE.master.banks.map(b =>
+        `<option value="${b.BankID}" ${String(preselectedBankId) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - ${b.QuestionCount || 0} Soal)</option>`
+      ).join('');
+
+      const body = `
+        <div class="form-group">
+          <label>Pilih Bank Soal yang Akan Dieksport *</label>
+          <select id="mdlExportBankSelect" class="form-control">${bankOpts}</select>
+        </div>
+        <div class="form-group">
+          <label>Pilih Format File Eksport *</label>
+          <select id="mdlExportBankFormat" class="form-control">
+            <option value="XLSX">Microsoft Excel (.xlsx) — Lengkap dengan Opsi, Kunci, Bobot & Pembahasan</option>
+            <option value="DOCX">Microsoft Word (.docx) — Format Template Resmi CBT Pro (Siap Impor Ulang)</option>
+          </select>
+        </div>
+        <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border); font-size:12.5px; color:var(--text-muted);">
+          <i class="fa-solid fa-circle-info" style="color:var(--primary);"></i> Seluruh butir soal (PG, PGK, Menjodohkan, Benar/Salah, Essay) beserta kunci jawaban dan tautan gambar akan dieksport dari Bank Soal terpilih.
+        </div>
+      `;
+      const footer = `
+        <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
+        <button class="btn btn-success" onclick="executeExportBankQuestions()"><i class="fa-solid fa-download"></i> Unduh File Eksport</button>
+      `;
+      openUniversalModal('Eksport Soal dari Bank Soal', body, footer);
+    }
+
+    async function executeExportBankQuestions() {
+      const bankId = document.getElementById('mdlExportBankSelect').value;
+      const format = document.getElementById('mdlExportBankFormat').value;
+      if (!bankId) return;
+
+      const res = await callBackend('exportBankQuestions', [STATE.token, bankId], 'Menyiapkan data eksport soal...');
+      if (!res || !res.success) {
+        showToast((res && res.message) ? res.message : 'Gagal mengambil data Bank Soal.', 'error');
+        return;
+      }
+
+      const questions = res.questions || [];
+      if (questions.length === 0) {
+        showToast('Bank Soal yang dipilih belum memiliki butir soal.', 'warning');
+        return;
+      }
+
+      const bankTitleSafe = (res.bank.BankTitle || 'Bank_Soal').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      if (format === 'XLSX') {
+        const rows = questions.map((q, idx) => {
+          const opts = q.Options || [];
+          const optMap = {};
+          opts.forEach(o => { optMap[o.OptionLabel] = o.OptionText; });
+          const keyStr = typeof q.AnswerKey === 'object' ? JSON.stringify(q.AnswerKey) : String(q.AnswerKey || '');
+          const detailPairs = opts.map(o => {
+            if (q.QuestionType === 'MENJODOHKAN' || q.QuestionType === 'BENAR_SALAH') {
+              return `${o.OptionLabel}. ${o.OptionText} => ${o.PairText}`;
+            }
+            return `${o.OptionLabel}. ${o.OptionText}`;
+          }).join(' | ');
+
+          return {
+            No: idx + 1,
+            Bank_Soal: res.bank.BankTitle,
+            Mata_Pelajaran: res.bank.SubjectName,
+            Tingkat_Kelas: res.bank.ClassLevel,
+            Jenis_Soal: q.QuestionType,
+            Tingkat_Kesulitan: q.Difficulty,
+            Bobot: q.Weight,
+            Pertanyaan: q.QuestionText,
+            Gambar_Soal_URL: q.QuestionImageURL || '',
+            Opsi_A: optMap['A'] || '',
+            Opsi_B: optMap['B'] || '',
+            Opsi_C: optMap['C'] || '',
+            Opsi_D: optMap['D'] || '',
+            Opsi_E: optMap['E'] || '',
+            Rincian_Opsi_Pasangan: detailPairs,
+            Kunci_Jawaban: keyStr,
+            Pembahasan: q.Discussion || ''
+          };
+        });
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Bank_Soal');
+        XLSX.writeFile(wb, `Eksport_Soal_${bankTitleSafe}.xlsx`);
+        closeUniversalModal();
+        showToast(`Berhasil mengeksport ${questions.length} soal ke Excel (.xlsx)!`, 'success');
+      } else {
+        // Export ke format Word (.docx) sesuai struktur resmi Impor Word CBT Pro
+        const lines = [
+          `EKSPORT BANK SOAL: ${res.bank.BankTitle} (${res.bank.SubjectName} - Kelas ${res.bank.ClassLevel})`,
+          '--------------------------------------------------------------------------------'
+        ];
+        questions.forEach((q, idx) => {
+          lines.push('[SOAL]');
+          lines.push(`NO: ${idx + 1}`);
+          lines.push(`JENIS: ${q.QuestionType}`);
+          lines.push(`BOBOT: ${q.Weight || 1}`);
+          lines.push(`KESULITAN: ${q.Difficulty || 'Sedang'}`);
+          lines.push(`SOAL: ${q.QuestionText || ''}`);
+          if (q.QuestionImageURL) lines.push(`GAMBAR_SOAL: ${q.QuestionImageURL}`);
+
+          const opts = q.Options || [];
+          if (q.QuestionType === 'PG' || q.QuestionType === 'PGK') {
+            opts.forEach(o => {
+              lines.push(`${o.OptionLabel}. ${o.OptionText || ''}`);
+            });
+            const kVal = Array.isArray(q.AnswerKey) ? q.AnswerKey.join(', ') : String(q.AnswerKey || '');
+            lines.push(`KUNCI: ${kVal}`);
+          } else if (q.QuestionType === 'MENJODOHKAN') {
+            opts.forEach((o, i) => {
+              lines.push(`PASANGAN_${i + 1}: ${o.OptionText || ''} => ${o.PairText || ''}`);
+            });
+          } else if (q.QuestionType === 'BENAR_SALAH') {
+            opts.forEach((o, i) => {
+              lines.push(`PERNYATAAN_${i + 1}: ${o.OptionText || ''} => ${o.PairText || 'BENAR'}`);
+            });
+          }
+          lines.push(`PEMBAHASAN: ${q.Discussion || '-'}`);
+          lines.push('');
+        });
+
+        const escXml = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        const bodyXml = lines.map(l => `<w:p><w:r><w:t xml:space="preserve">${escXml(l)}</w:t></w:r></w:p>`).join('');
+        const zip = new JSZip();
+        zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+        zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${bodyXml}</w:body></w:document>`);
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `Eksport_Soal_${bankTitleSafe}.docx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        closeUniversalModal();
+        showToast(`Berhasil mengeksport ${questions.length} soal ke Word (.docx)!`, 'success');
+      }
     }
   </script>
 </body>
